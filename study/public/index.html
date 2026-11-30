@@ -30,18 +30,20 @@
           <select id="participant"><option value="">请选择 P01–P09</option></select>
           <label for="practice">自测</label>
           <div class="practice-row"><input id="practice" type="checkbox"><span>仅自测，不计入正式 9 人（保存为 TEST）</span></div>
+          <label class="practice-row"><input id="consent" type="checkbox"><span>我已阅读说明，同意匿名记录本页面内的操作与问卷答案；可随时退出。</span></label>
           <div id="assignmentPreview" class="assignment-preview">选择编号后显示三轮安排</div>
           <button id="start" class="button primary" disabled>载入实验 <span>↗</span></button>
-          <p class="helper">启动后先向参与者说明并征得记录同意，再点击“开始计时”。无同意请不要开始。</p>
+          <p class="helper">记录仅包含本实验页面内的匿名操作和问卷答案，保存在启动者电脑；无需姓名。不同意可直接关闭页面。开始前请先征得同意。</p>
           <div class="setup-divider"></div>
-          <div class="exports"><button id="exportCsv" class="button subtle">下载指标 CSV</button><button id="exportJson" class="button subtle">下载完整事件 JSON</button></div>
+          <div class="exports"><button id="exportCsv" class="button subtle">下载指标 CSV</button><button id="exportSurvey" class="button subtle">下载问卷 CSV</button><button id="exportJson" class="button subtle">下载完整事件 JSON</button></div>
+          <div class="host-admin"><div class="setup-divider"></div><strong>主持人场后判分</strong><p class="helper">选择已完成的轮次，结合原话与最终计划填写 F / R / M。</p><button id="refreshHostSessions" class="button subtle" type="button">刷新会话列表</button><select id="scoreSession"></select><div id="hostScoreRows"></div><button id="saveHostScore" class="button subtle" type="button">保存本轮判分</button></div>
           <p class="helper">导出仅限启动实验的本机。数据自动写入 study/data/。</p>
         </div>
       </section>
 
       <section id="ready" class="ready card hidden">
         <span class="eyebrow">准备就绪</span><h2 id="readyTitle"></h2>
-        <p>三轮内容已预载。每轮约两分钟，随后进行两项排序和跨界面访谈。请先确认参与者同意匿名记录。</p>
+        <p>三轮内容已预载。每轮 2 分 10 秒，随后进行两项排序、跨界面访谈与匿名背景问卷。主持人每轮使用同一句引导。</p><blockquote>请按任务卡检查这个计划。如果发现不符合需求的地方，请在界面里改正；如果认为没有问题，可以保持原样。请说出你正在检查什么。</blockquote>
         <div id="readySequence" class="sequence"></div>
         <div class="ready-actions"><button id="backSetup" class="button subtle">返回选择</button><button id="begin" class="button primary">开始计时 <span>↗</span></button></div>
       </section>
@@ -54,18 +56,20 @@
           <section class="work card"><div class="work-head"><div><span id="methodTag" class="card-kicker"></span><h2 id="methodTitle"></h2></div><span class="fixed-badge">固定内容 · 可编辑</span></div><div id="methodArea"></div></section>
           <aside class="inspector card"><div class="card-kicker">细节 / INSPECTOR</div><div id="inspectorBody"><div class="empty-inspector"><span>⌕</span><strong>选择计划中的一步</strong><p>点击图节点可查看与修改细节；文字界面可直接编辑。</p></div></div></aside>
         </div>
-        <div class="round-footer"><span id="saveStatus">操作会自动保存</span><button id="nextRound" class="button primary">结束本轮并继续 <span>→</span></button></div>
+        <div class="round-footer"><span id="saveStatus">操作会自动保存</span><button id="exitStudy" class="button subtle">退出实验</button><button id="nextRound" class="button primary">结束本轮并继续 <span>→</span></button></div>
       </section>
 
       <section id="comparison" class="comparison hidden">
         <div class="comparison-head"><span class="eyebrow">POST TASK / 比较访谈</span><h1>三种界面都已体验</h1><p>请先让参与者完成两项排序，再问具体原因。主持人可在参与者离开后补全判分。</p></div>
         <div class="comparison-grid">
           <div class="card compare-card"><span class="card-kicker">参与者排序</span><label for="detectionRank">发现问题：从最容易到最难</label><select id="detectionRank"></select><label for="impactRank">看清修改后果：从最容易到最难</label><select id="impactRank"></select><label for="preference">如果下次只用一种，你会选？</label><select id="preference"><option value="">请选择</option><option value="A">A 文字计划</option><option value="B">B 任务图</option><option value="C">C Assumption Lens</option></select></div>
-          <div class="card compare-card"><span class="card-kicker">跨界面访谈</span><ol><li>哪种最容易发现不一致、哪种最难？具体看了哪里？</li><li>哪种最清楚修改会影响什么？其他界面缺少什么？</li><li>下次会选哪种？仍有哪些犹豫或操作不顺？</li></ol><label for="interview">主持人记录匿名原话（可在场后补）</label><textarea id="interview" rows="5" placeholder="例：P01 说……；对应第二轮在……"></textarea></div>
+          <div class="card compare-card"><span class="card-kicker">跨界面访谈</span><ol><li>哪一种最容易发现不一致？哪一种最难？请说出当时看了哪里。</li><li>哪一种最清楚地说明修改会影响什么？另外两种缺少什么？你据此做了什么？</li><li>下次检查自己的项目会选哪种？还有什么让你犹豫或操作不顺？</li></ol><label for="interview">主持人记录匿名原话（可在场后补）</label><textarea id="interview" rows="5" placeholder="例：P01 说……；对应第二轮在……"></textarea></div>
         </div>
-        <div class="card scoring"><div class="scoring-head"><span class="card-kicker">主持人判分 · 参与者离开后填写</span><p>自动指标已保存。F/R/M 需要结合原话与最终计划人工核对。</p></div><div id="manualRows"></div></div>
-        <div class="round-footer"><span>提交后仍可从本机导出完整记录</span><button id="finish" class="button primary">保存访谈与判分 <span>↗</span></button></div>
+        <div class="card scoring host-only"><div class="scoring-head"><span class="card-kicker">主持人判分 · 参与者离开后填写</span><p>自动指标已保存。F/R/M 需要结合原话与最终计划人工核对。</p></div><div id="manualRows"></div></div>
+        <div class="round-footer"><span>下一步为匿名背景问卷</span><button id="exitComparison" class="button subtle">退出实验</button><button id="finish" class="button primary">继续填写问卷 <span>↗</span></button></div>
       </section>
+
+      <section id="questionnaire" class="comparison hidden"><div class="comparison-head"><span class="eyebrow">BACKGROUND QUESTIONNAIRE</span><h1 id="questionnaireTitle"></h1><p id="questionnaireIntro"></p></div><form id="questionnaireForm" class="card compare-card"></form><div class="round-footer"><span id="questionnaireStatus">答案提交成功后实验才算完成</span><button id="exitQuestionnaire" class="button subtle">退出实验</button><button id="submitQuestionnaire" class="button primary">提交问卷 <span>↗</span></button></div></section>
 
       <section id="done" class="done-card card hidden"><span class="done-icon">✓</span><span class="eyebrow">SESSION SAVED</span><h1>本场记录已保存</h1><p id="doneSummary"></p><button id="newParticipant" class="button primary">开始下一位参与者 <span>↗</span></button></section>
     </main>

@@ -1,6 +1,6 @@
 {
-  "version": "draft-1",
-  "note": "Jia ZHENG 定稿后替换此文件的需求、步骤与方案文字，再重新启动实验入口。只换文案时保留 id；若调整错误或正确项位置，必须同步更新 errorStepId、correctStepId。",
+  "version": "task-card-pdf-2026-11-30",
+  "note": "三张任务需求与任务卡 PDF 一致。errorStepId 和 correctStepId 仅供本地判分与指标计算，不发送给参与者。",
   "tasks": [
     {
       "id": "1",

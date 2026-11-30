@@ -6,11 +6,14 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ASSIGNMENTS, getAssignment } from './assignments.js';
 import { CSV_COLUMNS, csvCell, metricsForRound } from './metrics.js';
+import { validateAnswers } from './questionnaire.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, 'public');
 const dataDir = process.env.STUDY_DATA_DIR || path.join(root, 'data');
 const materialsFile = path.join(root, 'materials.json');
+const questionnaire = JSON.parse(fs.readFileSync(path.join(root, 'questionnaire.json'), 'utf8'));
+const demoVersion = 'study-2';
 const host = process.env.STUDY_HOST || '127.0.0.1';
 const port = Number(process.env.STUDY_PORT || 4273);
 const accessCode = process.env.STUDY_ACCESS_CODE || crypto.randomBytes(12).toString('hex');
@@ -19,6 +22,7 @@ const launcherPid = Number(process.env.STUDY_LAUNCHER_PID || 0);
 const runId = process.env.STUDY_RUN_ID || crypto.randomUUID();
 const sessions = new Map();
 fs.mkdirSync(dataDir, { recursive: true });
+for (const kind of ['formal', 'test']) fs.mkdirSync(path.join(dataDir, kind), { recursive: true });
 
 function validateMaterials(data) {
   if (!data || !Array.isArray(data.tasks) || data.tasks.length !== 3) throw new Error('materials.json 必须包含三个任务');
@@ -58,18 +62,32 @@ async function bodyJson(req) {
   return JSON.parse(text || '{}');
 }
 function save(session) {
-  const target = path.join(dataDir, `${session.id}.json`);
+  const target = path.join(dataDir, session.participant.startsWith('TEST') ? 'test' : 'formal', `${session.id}.json`);
   const temp = `${target}.tmp`;
   fs.writeFileSync(temp, JSON.stringify(session, null, 2), 'utf8');
   fs.renameSync(temp, target);
 }
+function findSession(input) {
+  const session = sessions.get(String(input.sessionId || ''));
+  if (!session || session.token !== input.token) return null;
+  return session;
+}
 function allSessions() {
   const results = [];
-  for (const name of fs.readdirSync(dataDir)) {
-    if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
-    try { results.push(JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8'))); } catch { /* keep other sessions exportable */ }
+  for (const dir of [dataDir, path.join(dataDir, 'formal'), path.join(dataDir, 'test')]) {
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
+      try { results.push(JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))); } catch { /* keep other sessions exportable */ }
+    }
   }
   return results.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+}
+for (const session of allSessions()) sessions.set(session.id, session);
+function adminAllowed(req) { return local(req) && req.headers['x-study-admin'] === adminCode; }
+function exportCsv(res, filename, columns, rows) {
+  const csv = '\uFEFF' + [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return send(res, 200, csv, 'text/csv; charset=utf-8');
 }
 const staticFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -90,7 +108,7 @@ const server = http.createServer(async (req, res) => {
     if (!authorized(req, url)) return fail(res, 403, '访问码无效，请使用本次启动窗口的完整链接');
     if (url.pathname === '/api/config' && req.method === 'GET') {
       const materials = loadMaterials();
-      return send(res, 200, { version: materials.version, participants: Object.keys(ASSIGNMENTS), assignments: ASSIGNMENTS });
+      return send(res, 200, { version: materials.version, demoVersion, participants: Object.keys(ASSIGNMENTS), assignments: ASSIGNMENTS, questionnaire });
     }
     if (url.pathname === '/api/start' && req.method === 'POST') {
       const input = await bodyJson(req);
@@ -99,42 +117,59 @@ const server = http.createServer(async (req, res) => {
       if (!assignment) return fail(res, 400, '请选择 P01–P09；测试请使用 TEST');
       const materials = loadMaterials();
       const id = crypto.randomUUID();
-      const session = { id, participant, assignment, materials, startedAt: new Date().toISOString(), events: [], rounds: [{}, {}, {}], comparison: null, finishedAt: null };
+      if (input.consent !== true) return fail(res, 400, '开始前需取得匿名记录同意');
+      const token = crypto.randomBytes(24).toString('hex');
+      const session = { id, token, participant, assignment, materials, demoVersion, startedAt: new Date().toISOString(), events: [], rounds: [{}, {}, {}], comparison: null, questionnaire: null, finishedAt: null, status: 'active' };
       sessions.set(id, session);
       save(session);
-      return send(res, 200, { sessionId: id, assignment, materials: publicMaterials(materials) });
+      return send(res, 200, { sessionId: id, token, assignment, materials: publicMaterials(materials), questionnaire });
+    }
+    if (url.pathname === '/api/resume' && req.method === 'POST') {
+      const session = findSession(await bodyJson(req));
+      if (!session) return fail(res, 404, '会话不存在或恢复码无效');
+      return send(res, 200, { sessionId: session.id, participant: session.participant, assignment: session.assignment, materials: publicMaterials(session.materials), questionnaire, rounds: session.rounds, comparison: session.comparison, survey: session.questionnaire, status: session.status });
     }
     if (url.pathname === '/api/event' && req.method === 'POST') {
       const input = await bodyJson(req);
-      const session = sessions.get(input.sessionId);
+      const session = findSession(input);
       if (!session) return fail(res, 404, '实验会话不存在；请重新开始');
       const event = input.event;
-      if (!event || !Number.isInteger(event.round) || event.round < 0 || event.round > 2 || !Number.isFinite(event.elapsedMs) || event.elapsedMs < 0 || event.elapsedMs > 600000 || !/^[a-z_]{2,32}$/.test(event.type) || session.events.length >= 2000) return fail(res, 400, '事件格式无效');
-      session.events.push({ at: new Date().toISOString(), round: event.round, elapsedMs: Math.round(event.elapsedMs), type: event.type, target: String(event.target || '').slice(0, 80), value: String(event.value || '').slice(0, 2000) });
+      if (!event || !/^[a-f0-9-]{36}$/.test(event.id || '') || !Number.isInteger(event.round) || event.round < 0 || event.round > 2 || !Number.isFinite(event.elapsedMs) || event.elapsedMs < 0 || event.elapsedMs > 600000 || !/^[a-z_]{2,32}$/.test(event.type) || session.events.length >= 5000) return fail(res, 400, '事件格式无效');
+      if (session.events.some(item => item.id === event.id)) return send(res, 200, { ok: true, duplicate: true });
+      session.events.push({ id: event.id, at: new Date().toISOString(), clientAt: String(event.clientAt || ''), round: event.round, elapsedMs: Math.round(event.elapsedMs), type: event.type, target: String(event.target || '').slice(0, 80), value: String(event.value || '').slice(0, 2000), before: event.before ?? null, after: event.after ?? null, source: event.source === 'system' ? 'system' : 'user' });
       save(session);
       return send(res, 200, { ok: true });
     }
     if (url.pathname === '/api/round' && req.method === 'POST') {
       const input = await bodyJson(req);
-      const session = sessions.get(input.sessionId);
+      const session = findSession(input);
       if (!session) return fail(res, 404, '实验会话不存在');
       const index = Number(input.index);
       if (!Number.isInteger(index) || index < 0 || index > 2 || !Array.isArray(input.steps) || input.steps.length > 20 || !Array.isArray(input.edges) || input.edges.length > 40) return fail(res, 400, '轮次数据无效');
-      session.rounds[index] = { ...session.rounds[index], durationMs: Math.max(0, Math.min(600000, Math.round(Number(input.durationMs) || 0))), steps: input.steps.map(step => ({ id: String(step.id || '').slice(0, 80), title: String(step.title || '').slice(0, 200), detail: String(step.detail || '').slice(0, 2000) })), edges: input.edges.map(edge => ({ from: String(edge.from || '').slice(0, 80), to: String(edge.to || '').slice(0, 80), fromSide: edge.fromSide === 'left' ? 'left' : 'right', toSide: edge.toSide === 'right' ? 'right' : 'left' })), modules: Array.isArray(input.modules) ? input.modules.map(module => ({ id: String(module.id || '').slice(0, 80), title: String(module.title || '').slice(0, 200), stepIds: Array.isArray(module.stepIds) ? module.stepIds.map(id => String(id).slice(0, 80)) : [] })) : [], moduleEdges: Array.isArray(input.moduleEdges) ? input.moduleEdges : [], completedAt: new Date().toISOString() };
+      session.rounds[index] = { ...session.rounds[index], startedAt: input.startedAt || session.rounds[index].startedAt || '', durationMs: Math.max(0, Math.min(600000, Math.round(Number(input.durationMs) || 0))), steps: input.steps.map(step => ({ id: String(step.id || '').slice(0, 80), title: String(step.title || '').slice(0, 200), detail: String(step.detail || '').slice(0, 2000) })), edges: input.edges.map(edge => ({ from: String(edge.from || '').slice(0, 80), to: String(edge.to || '').slice(0, 80), fromSide: edge.fromSide === 'left' ? 'left' : 'right', toSide: edge.toSide === 'right' ? 'right' : 'left' })), modules: Array.isArray(input.modules) ? input.modules.map(module => ({ id: String(module.id || '').slice(0, 80), title: String(module.title || '').slice(0, 200), stepIds: Array.isArray(module.stepIds) ? module.stepIds.map(id => String(id).slice(0, 80)) : [] })) : [], moduleEdges: Array.isArray(input.moduleEdges) ? input.moduleEdges : [], completedAt: new Date().toISOString() };
       save(session);
       return send(res, 200, { ok: true });
     }
+    if (url.pathname === '/api/checkpoint' && req.method === 'POST') {
+      const input = await bodyJson(req), session = findSession(input), index = Number(input.index);
+      if (!session || !Number.isInteger(index) || index < 0 || index > 2 || session.rounds[index].completedAt) return fail(res, 400, '检查点无效');
+      if (!input.working || !Array.isArray(input.working.steps) || !Array.isArray(input.working.edges) || !Array.isArray(input.working.modules)) return fail(res, 400, '状态无效');
+      session.rounds[index].checkpoint = { at: new Date().toISOString(), clientAt: String(input.clientAt || ''), elapsedMs: Math.max(0, Math.min(600000, Number(input.elapsedMs) || 0)), working: input.working };
+      session.rounds[index].startedAt ||= String(input.startedAt || '');
+      save(session); return send(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/finish' && req.method === 'POST') {
       const input = await bodyJson(req);
-      const session = sessions.get(input.sessionId);
+      const session = findSession(input);
       if (!session) return fail(res, 404, '实验会话不存在');
+      if (session.rounds.some(round => !round.completedAt)) return fail(res, 400, '请先完成三轮任务');
       session.comparison = {
         detectionRank: String(input.detectionRank || '').slice(0, 30),
         impactRank: String(input.impactRank || '').slice(0, 30),
         preference: String(input.preference || '').slice(0, 10),
         interview: String(input.interview || '').slice(0, 5000),
       };
-      const manual = Array.isArray(input.manual) ? input.manual : [];
+      const manual = adminAllowed(req) && Array.isArray(input.manual) ? input.manual : [];
       for (let i = 0; i < 3; i++) {
         const item = manual[i] || {};
         session.rounds[i].manual = {
@@ -145,21 +180,55 @@ const server = http.createServer(async (req, res) => {
           note: String(item.note || '').slice(0, 1000),
         };
       }
-      session.finishedAt = new Date().toISOString();
+      session.status = 'questionnaire';
       save(session);
       return send(res, 200, { ok: true });
     }
+    if (url.pathname === '/api/questionnaire' && req.method === 'POST') {
+      const input = await bodyJson(req);
+      const session = findSession(input);
+      if (!session) return fail(res, 404, '实验会话不存在');
+      if (session.rounds.some(round => !round.completedAt)) return fail(res, 400, '请先完成三轮任务');
+      const answers = validateAnswers(questionnaire.questions, input.answers);
+      if (session.questionnaire) return JSON.stringify(session.questionnaire.answers) === JSON.stringify(answers) ? send(res, 200, { ok: true, alreadySaved: true }) : fail(res, 409, '问卷已提交，不能重复修改');
+      session.questionnaire = { version: questionnaire.version, startedAt: String(input.startedAt || ''), submittedAt: new Date().toISOString(), answers };
+      session.finishedAt = session.questionnaire.submittedAt;
+      session.status = 'completed';
+      save(session);
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/exit' && req.method === 'POST') {
+      const session = findSession(await bodyJson(req));
+      if (!session) return fail(res, 404, '实验会话不存在');
+      session.status = 'withdrawn'; session.finishedAt = new Date().toISOString(); save(session);
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/admin/score' && req.method === 'POST') {
+      if (!adminAllowed(req)) return fail(res, 403, '仅本机主持人可判分');
+      const input = await bodyJson(req), session = sessions.get(input.sessionId);
+      if (!session || !Number.isInteger(input.round) || input.round < 0 || input.round > 2) return fail(res, 400, '会话或轮次无效');
+      session.rounds[input.round].manual = { F: [0,1].includes(input.F) ? input.F : '', R: [0,1].includes(input.R) ? input.R : '', M: [0,1].includes(input.M) ? input.M : '', valid: ['是','否'].includes(input.valid) ? input.valid : '', note: String(input.note || '').slice(0,1000) };
+      save(session); return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/admin/sessions' && req.method === 'GET') {
+      if (!adminAllowed(req)) return fail(res, 403, '仅本机主持人可查看');
+      return send(res, 200, allSessions().filter(s => !s.participant.startsWith('TEST')).map(s => ({ id:s.id, participant:s.participant, status:s.status, startedAt:s.startedAt, rounds:s.rounds.map((r,i) => ({ round:i, taskId:s.assignment[i]?.taskId, mode:s.assignment[i]?.mode, completedAt:r.completedAt||'', manual:r.manual||null })) })));
+    }
     if (url.pathname === '/api/export.csv' && req.method === 'GET') {
-      if (!local(req) || req.headers['x-study-admin'] !== adminCode) return fail(res, 403, '仅可使用启动窗口的本机管理链接导出');
+      if (!adminAllowed(req)) return fail(res, 403, '仅可使用启动窗口的本机管理链接导出');
       const rows = allSessions().filter(session => !session.participant.startsWith('TEST')).flatMap(session => session.assignment.map((_, index) => metricsForRound(session, index)));
-      const csv = '\uFEFF' + [CSV_COLUMNS.join(','), ...rows.map(row => CSV_COLUMNS.map(column => csvCell(row[column])).join(','))].join('\r\n');
-      res.setHeader('Content-Disposition', 'attachment; filename="study-results.csv"');
-      return send(res, 200, csv, 'text/csv; charset=utf-8');
+      return exportCsv(res, 'study-results.csv', CSV_COLUMNS, rows);
+    }
+    if (url.pathname === '/api/questionnaire.csv' && req.method === 'GET') {
+      if (!adminAllowed(req)) return fail(res, 403, '仅本机可导出');
+      const columns = ['participant','sessionId','status','startedAt','submittedAt','questionnaireVersion','q1','q2','q3','q3Other','q4','q4Other','q5','q5Other','q6'];
+      const rows = allSessions().filter(s => !s.participant.startsWith('TEST')).map(s => ({ participant:s.participant,sessionId:s.id,status:s.status,startedAt:s.questionnaire?.startedAt||'',submittedAt:s.questionnaire?.submittedAt||'',questionnaireVersion:s.questionnaire?.version||'',...s.questionnaire?.answers,q5:s.questionnaire?.answers?.q5?.join(' | ')||'' }));
+      return exportCsv(res, 'study-questionnaire.csv', columns, rows);
     }
     if (url.pathname === '/api/export.json' && req.method === 'GET') {
-      if (!local(req) || req.headers['x-study-admin'] !== adminCode) return fail(res, 403, '仅可使用启动窗口的本机管理链接导出');
+      if (!adminAllowed(req)) return fail(res, 403, '仅可使用启动窗口的本机管理链接导出');
       res.setHeader('Content-Disposition', 'attachment; filename="study-events.json"');
-      return send(res, 200, allSessions());
+      return send(res, 200, allSessions().map(({ token, ...session }) => session));
     }
     return fail(res, 404, '接口不存在');
   } catch (error) {
