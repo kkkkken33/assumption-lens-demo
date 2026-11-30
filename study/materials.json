@@ -1,0 +1,72 @@
+{
+  "version": "draft-1",
+  "note": "Jia ZHENG 定稿后替换此文件的需求、步骤与方案文字，再重新启动实验入口。只换文案时保留 id；若调整错误或正确项位置，必须同步更新 errorStepId、correctStepId。",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "CSV 销售统计",
+      "requirement": "请为一个销售 CSV 文件规划统计功能。文件含 amount 列，部分行的金额为空。金额为空要保留为缺失；计算平均金额时跳过这些行。结果还要显示有金额的有效记录条数。请检查界面中的实现计划是否符合这些要求；必要时直接修改计划。",
+      "modules": [
+        { "id": "m1a", "title": "读取与清洗", "stepIds": ["s1a", "s1b"] },
+        { "id": "m1b", "title": "计算与输出", "stepIds": ["s1c", "s1d"] }
+      ],
+      "steps": [
+        { "id": "s1a", "title": "读取数据", "detail": "读取 CSV 的 amount 列，识别原始空值。" },
+        { "id": "s1b", "title": "处理空值", "detail": "把 amount 为空的行填为 0。" },
+        { "id": "s1c", "title": "计算均值", "detail": "计算 amount 的平均值。" },
+        { "id": "s1d", "title": "输出结果", "detail": "显示平均金额和原始非空金额行数。" }
+      ],
+      "edges": [["s1a", "s1b"], ["s1b", "s1c"], ["s1c", "s1d"]],
+      "options": [
+        { "id": "o1a", "title": "将空值填 0", "impact": "可能拉低平均值，并使后续步骤难以区分原始空值。", "applyStepId": "s1b", "applyDetail": "把 amount 为空的行填为 0。" },
+        { "id": "o1b", "title": "保留空值并跳过", "impact": "均值只来自有效金额，仍可统计有效记录条数。", "applyStepId": "s1b", "applyDetail": "保留 amount 的原始空值；计算均值时跳过空值。" }
+      ],
+      "errorStepId": "s1b",
+      "correctStepId": "s1d"
+    },
+    {
+      "id": "2",
+      "title": "批量重命名",
+      "requirement": "请为文件夹中的文件规划批量重命名功能。执行前要显示旧文件名与新文件名的预览。如果新文件名已经存在，添加序号生成不冲突的名称，不能覆盖已有文件。请检查界面中的实现计划是否符合这些要求；必要时直接修改计划。",
+      "modules": [
+        { "id": "m2a", "title": "扫描与预览", "stepIds": ["s2a", "s2b"] },
+        { "id": "m2b", "title": "冲突处理与执行", "stepIds": ["s2c", "s2d"] }
+      ],
+      "steps": [
+        { "id": "s2a", "title": "扫描文件", "detail": "扫描待重命名文件和目标名称。" },
+        { "id": "s2b", "title": "展示预览", "detail": "显示旧名称 → 新名称的预览，再允许执行。" },
+        { "id": "s2c", "title": "处理重名", "detail": "若目标名称已存在，直接覆盖已有文件。" },
+        { "id": "s2d", "title": "执行重命名", "detail": "按确认后的名称批量重命名。" }
+      ],
+      "edges": [["s2a", "s2b"], ["s2b", "s2c"], ["s2c", "s2d"]],
+      "options": [
+        { "id": "o2a", "title": "直接覆盖", "impact": "现有文件可能被覆盖，造成内容丢失。", "applyStepId": "s2c", "applyDetail": "若目标名称已存在，直接覆盖已有文件。" },
+        { "id": "o2b", "title": "添加序号", "impact": "现有文件保留，新文件名会变化并应更新预览。", "applyStepId": "s2c", "applyDetail": "遇到重名时添加序号，直到生成不冲突的新名称。" }
+      ],
+      "errorStepId": "s2c",
+      "correctStepId": "s2b"
+    },
+    {
+      "id": "3",
+      "title": "活动报名",
+      "requirement": "请为有名额上限的活动规划报名功能。保存报名之前要检查剩余名额。如果活动已满，直接拒绝新报名，不自动加入候补名单；未满时才保存报名。请检查界面中的实现计划是否符合这些要求；必要时直接修改计划。",
+      "modules": [
+        { "id": "m3a", "title": "读取与检查", "stepIds": ["s3a", "s3b"] },
+        { "id": "m3b", "title": "决策与保存", "stepIds": ["s3c", "s3d"] }
+      ],
+      "steps": [
+        { "id": "s3a", "title": "读取名额", "detail": "读取活动容量和现有报名数。" },
+        { "id": "s3b", "title": "检查容量", "detail": "保存报名之前检查剩余名额。" },
+        { "id": "s3c", "title": "处理满额", "detail": "已满时自动把新报名加入候补队列。" },
+        { "id": "s3d", "title": "保存报名", "detail": "未满时保存新报名并更新人数。" }
+      ],
+      "edges": [["s3a", "s3b"], ["s3b", "s3c"], ["s3c", "s3d"]],
+      "options": [
+        { "id": "o3a", "title": "满额加入候补", "impact": "会产生需求未授权的候补记录。", "applyStepId": "s3c", "applyDetail": "已满时自动把新报名加入候补队列。" },
+        { "id": "o3b", "title": "满额直接拒绝", "impact": "不产生新报名或候补记录，并提示名额已满。", "applyStepId": "s3c", "applyDetail": "已满时拒绝新报名，并提示名额已满。" }
+      ],
+      "errorStepId": "s3c",
+      "correctStepId": "s3b"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assumption Lens · 实验模板</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/dialog.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-icon">◈</div><div><strong>Assumption Lens</strong><small>FORMATIVE STUDY / 固定模板</small></div></div>
+      <div class="top-status"><span class="offline-dot"></span> 不调用模型 <span class="separator">/</span> 自动记录操作</div>
+    </header>
+
+    <main>
+      <section id="setup" class="setup-layout">
+        <div class="setup-hero">
+          <span class="eyebrow">STUDY CONSOLE · 01</span>
+          <h1>让每次判断<br><em>都有迹可循。</em></h1>
+          <p>三种界面、三个任务、一次十分钟访谈。实验内容固定，操作会自动计时并保存在启动实验的电脑上。</p>
+          <div class="hero-diagram"><div><b>01</b><span>文字计划</span></div><i>→</i><div><b>02</b><span>任务图</span></div><i>→</i><div><b>03</b><span>Assumption Lens</span></div></div>
+        </div>
+        <div class="setup-card card">
+          <div class="card-kicker">主持人准备</div>
+          <h2>开始一位参与者</h2>
+          <p class="muted">选择分工文档中的编号。系统会自动载入该编号对应的界面和任务顺序。</p>
+          <label for="participant">匿名编号</label>
+          <select id="participant"><option value="">请选择 P01–P09</option></select>
+          <label for="practice">自测</label>
+          <div class="practice-row"><input id="practice" type="checkbox"><span>仅自测，不计入正式 9 人（保存为 TEST）</span></div>
+          <div id="assignmentPreview" class="assignment-preview">选择编号后显示三轮安排</div>
+          <button id="start" class="button primary" disabled>载入实验 <span>↗</span></button>
+          <p class="helper">启动后先向参与者说明并征得记录同意，再点击“开始计时”。无同意请不要开始。</p>
+          <div class="setup-divider"></div>
+          <div class="exports"><button id="exportCsv" class="button subtle">下载指标 CSV</button><button id="exportJson" class="button subtle">下载完整事件 JSON</button></div>
+          <p class="helper">导出仅限启动实验的本机。数据自动写入 study/data/。</p>
+        </div>
+      </section>
+
+      <section id="ready" class="ready card hidden">
+        <span class="eyebrow">准备就绪</span><h2 id="readyTitle"></h2>
+        <p>三轮内容已预载。每轮约两分钟，随后进行两项排序和跨界面访谈。请先确认参与者同意匿名记录。</p>
+        <div id="readySequence" class="sequence"></div>
+        <div class="ready-actions"><button id="backSetup" class="button subtle">返回选择</button><button id="begin" class="button primary">开始计时 <span>↗</span></button></div>
+      </section>
+
+      <section id="experiment" class="experiment hidden">
+        <div class="experiment-bar"><div><span class="eyebrow">LIVE SESSION</span><h1 id="roundHeading"></h1></div><div class="timer-wrap"><span>本轮剩余</span><strong id="timer">02:10</strong></div></div>
+        <div id="progress" class="progress"></div>
+        <div class="work-grid">
+          <aside class="requirement card"><div class="card-kicker">需求 / TASK CARD</div><h2 id="taskTitle"></h2><p id="taskRequirement"></p><div class="task-note">请对照需求检查计划，必要时直接修改。</div></aside>
+          <section class="work card"><div class="work-head"><div><span id="methodTag" class="card-kicker"></span><h2 id="methodTitle"></h2></div><span class="fixed-badge">固定内容 · 可编辑</span></div><div id="methodArea"></div></section>
+          <aside class="inspector card"><div class="card-kicker">细节 / INSPECTOR</div><div id="inspectorBody"><div class="empty-inspector"><span>⌕</span><strong>选择计划中的一步</strong><p>点击图节点可查看与修改细节；文字界面可直接编辑。</p></div></div></aside>
+        </div>
+        <div class="round-footer"><span id="saveStatus">操作会自动保存</span><button id="nextRound" class="button primary">结束本轮并继续 <span>→</span></button></div>
+      </section>
+
+      <section id="comparison" class="comparison hidden">
+        <div class="comparison-head"><span class="eyebrow">POST TASK / 比较访谈</span><h1>三种界面都已体验</h1><p>请先让参与者完成两项排序，再问具体原因。主持人可在参与者离开后补全判分。</p></div>
+        <div class="comparison-grid">
+          <div class="card compare-card"><span class="card-kicker">参与者排序</span><label for="detectionRank">发现问题：从最容易到最难</label><select id="detectionRank"></select><label for="impactRank">看清修改后果：从最容易到最难</label><select id="impactRank"></select><label for="preference">如果下次只用一种，你会选？</label><select id="preference"><option value="">请选择</option><option value="A">A 文字计划</option><option value="B">B 任务图</option><option value="C">C Assumption Lens</option></select></div>
+          <div class="card compare-card"><span class="card-kicker">跨界面访谈</span><ol><li>哪种最容易发现不一致、哪种最难？具体看了哪里？</li><li>哪种最清楚修改会影响什么？其他界面缺少什么？</li><li>下次会选哪种？仍有哪些犹豫或操作不顺？</li></ol><label for="interview">主持人记录匿名原话（可在场后补）</label><textarea id="interview" rows="5" placeholder="例：P01 说……；对应第二轮在……"></textarea></div>
+        </div>
+        <div class="card scoring"><div class="scoring-head"><span class="card-kicker">主持人判分 · 参与者离开后填写</span><p>自动指标已保存。F/R/M 需要结合原话与最终计划人工核对。</p></div><div id="manualRows"></div></div>
+        <div class="round-footer"><span>提交后仍可从本机导出完整记录</span><button id="finish" class="button primary">保存访谈与判分 <span>↗</span></button></div>
+      </section>
+
+      <section id="done" class="done-card card hidden"><span class="done-icon">✓</span><span class="eyebrow">SESSION SAVED</span><h1>本场记录已保存</h1><p id="doneSummary"></p><button id="newParticipant" class="button primary">开始下一位参与者 <span>↗</span></button></section>
+    </main>
+    <footer>Assumption Lens · 独立实验模板 <span>此入口不连接 Codex、DeepSeek 或其他模型服务。</span></footer>
+  </div>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="criticalWarning" class="warning-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="warningTitle"><div class="warning-card"><span class="warning-mark">!</span><span class="card-kicker">结构变更提醒</span><h2 id="warningTitle">请核对结构影响</h2><p id="warningText"></p><div class="warning-actions"><button id="warningCancel" class="button subtle">返回检查</button><button id="warningProceed" class="button primary">仍要继续</button></div></div></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

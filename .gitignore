@@ -5,6 +5,7 @@
 !.env.example
 .share-url*
 *.log
+study/data/
 
 # Downloaded binaries and local environments
 tools/
