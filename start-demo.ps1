@@ -40,8 +40,10 @@ function Find-AppxExecutable($packageName, $relativePath) {
 function Find-Node {
     $command = Get-Command node.exe -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
-    $common = 'C:\Program Files\nodejs\node.exe'
-    if (Test-Path -LiteralPath $common) { return $common }
+    if ($env:ProgramFiles) {
+        $common = Join-Path $env:ProgramFiles 'nodejs\node.exe'
+        if (Test-Path -LiteralPath $common) { return $common }
+    }
     $bundled = Find-AppxExecutable '*CodexPrimaryRuntime*' 'dependencies\node\bin\node.exe'
     if ($bundled) { return $bundled }
     throw 'Node.js was not found. Install Node.js 18+ and try again.'
