@@ -11,11 +11,22 @@ $serverErr = Join-Path $env:TEMP "assumption-study-$PID-error.log"
 $tunnelOut = Join-Path $env:TEMP "assumption-study-$PID-tunnel.log"
 $tunnelErr = Join-Path $env:TEMP "assumption-study-$PID-tunnel-error.log"
 
+function Find-AppxExecutable($packageName, $relativePath) {
+    $packages = Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue | Sort-Object Version -Descending
+    foreach ($package in $packages) {
+        $candidate = Join-Path $package.InstallLocation $relativePath
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    return $null
+}
+
 function Find-NodeExe {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     if ($node) { return $node.Source }
     $common = 'C:\Program Files\nodejs\node.exe'
     if (Test-Path -LiteralPath $common) { return $common }
+    $bundled = Find-AppxExecutable '*CodexPrimaryRuntime*' 'dependencies\node\bin\node.exe'
+    if ($bundled) { return $bundled }
     throw 'Node.js 18+ was not found. Install Node.js and try again.'
 }
 
