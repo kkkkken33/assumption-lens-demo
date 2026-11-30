@@ -39,7 +39,7 @@ test('questionnaire preserves skip rules and validates required answers', () => 
   assert.throws(() => validateAnswers(questions, { q1: '0 天（跳至第 5 题）', q5: ['其他'] }));
 });
 
-test('local study server records target edits and protects export', async () => {
+test('local browser sessions persist events and questionnaire on host disk', async () => {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'assumption-study-test-'));
@@ -75,6 +75,10 @@ test('local study server records target edits and protects export', async () => 
     for (let index = 0; index < 3; index++) assert.equal((await request('round', { ...identity, index, durationMs: 130000, steps: index === 0 ? steps : session.materials.tasks[index].steps, edges: [], modules: [], moduleEdges: [] })).response.status, 200);
     assert.equal((await request('finish', { ...identity, detectionRank: 'CAB', impactRank: 'CBA', preference: 'C', manual: [{ F: 1, R: 1, M: 0, valid: '是' }] })).response.status, 200);
     assert.equal((await request('questionnaire', { ...identity, startedAt: new Date().toISOString(), answers: { q1: '0 天（跳至第 5 题）', q5: ['整体步骤'], q6: '' } })).response.status, 200);
+    const localRecord = JSON.parse(fs.readFileSync(path.join(dataDir, 'formal', `${session.sessionId}.json`), 'utf8'));
+    assert.equal(localRecord.events.length, 2);
+    assert.deepEqual(localRecord.questionnaire.answers.q5, ['整体步骤']);
+    assert.equal(localRecord.status, 'completed');
     assert.equal((await request('questionnaire', { ...identity, answers: { q1: '0 天（跳至第 5 题）', q5: ['整体步骤'] } })).response.status, 200);
     assert.equal((await request('admin/score', { sessionId: session.sessionId, round: 0, F: 1, R: 1, M: 0, valid: '是' }, true)).response.status, 200);
     assert.equal((await request('export.csv')).response.status, 403);
