@@ -52,6 +52,7 @@ node --test tests/deepseek-client.test.mjs
 
 ## 项目与研究边界
 
+- 10 分钟研究的三人分工、任务材料、问卷与访谈脚本见 [formative study 实验方案](docs/formative-study-protocol.md)。
 - `web/` 是前端；`server.js`、`deepseek-client.js` 是本地服务与模型调用；`start-demo.ps1` 和三个 `.cmd` 文件是 Windows 启动入口；`tests/` 是轻量测试。
 - [Group1.pptx](Group1.pptx) 是项目演示文稿。PPT 中标注为模拟的研究数字不能当作真实实验结果。
 - 原始论文：[NeuroSync: Intent-Aware Code-Based Problem Solving via Direct LLM Understanding Modification](https://doi.org/10.1145/3746059.3747668)。仓库不再分发论文 PDF。
