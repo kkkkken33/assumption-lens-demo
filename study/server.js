@@ -11,6 +11,7 @@ import { validateAnswers } from './questionnaire.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, 'public');
 const dataDir = process.env.STUDY_DATA_DIR || path.join(root, 'data');
+const resultsDir = process.env.STUDY_RESULTS_DIR || path.join(root, '..', 'results');
 const materialsFile = path.join(root, 'materials.json');
 const questionnaire = JSON.parse(fs.readFileSync(path.join(root, 'questionnaire.json'), 'utf8'));
 const demoVersion = 'study-2';
@@ -85,9 +86,31 @@ function allSessions() {
 for (const session of allSessions()) sessions.set(session.id, session);
 function adminAllowed(req) { return local(req) && req.headers['x-study-admin'] === adminCode; }
 function exportCsv(res, filename, columns, rows) {
-  const csv = '\uFEFF' + [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
+  const csv = csvText(columns, rows);
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   return send(res, 200, csv, 'text/csv; charset=utf-8');
+}
+const QUESTIONNAIRE_COLUMNS = ['participant','sessionId','status','startedAt','submittedAt','questionnaireVersion','q1','q2','q3','q3Other','q4','q4Other','q5','q5Other','q6'];
+function csvText(columns, rows) { return '\uFEFF' + [columns.join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n'); }
+function questionnaireRow(session) {
+  return { participant: session.participant, sessionId: session.id, status: session.status, startedAt: session.questionnaire?.startedAt || '', submittedAt: session.questionnaire?.submittedAt || '', questionnaireVersion: session.questionnaire?.version || '', ...session.questionnaire?.answers, q5: session.questionnaire?.answers?.q5?.join(' | ') || '' };
+}
+function writeResultFiles(session) {
+  if (!session.questionnaire) return;
+  const folder = path.join(resultsDir, session.participant.startsWith('TEST') ? 'test' : 'formal', `${session.participant}-${session.id}`);
+  fs.mkdirSync(folder, { recursive: true });
+  const files = {
+    'metrics.csv': csvText(CSV_COLUMNS, session.assignment.map((_, index) => metricsForRound(session, index))),
+    'questionnaire.csv': csvText(QUESTIONNAIRE_COLUMNS, [questionnaireRow(session)]),
+    'events.json': JSON.stringify((({ token, ...record }) => record)(session), null, 2),
+  };
+  for (const [name, content] of Object.entries(files)) {
+    const target = path.join(folder, name), temp = `${target}.tmp`;
+    fs.writeFileSync(temp, content, 'utf8'); fs.renameSync(temp, target);
+  }
+}
+for (const session of sessions.values()) if (session.questionnaire) {
+  try { writeResultFiles(session); } catch (error) { console.error('Result recovery failed:', error); }
 }
 const staticFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -190,11 +213,16 @@ const server = http.createServer(async (req, res) => {
       if (!session) return fail(res, 404, '实验会话不存在');
       if (session.rounds.some(round => !round.completedAt)) return fail(res, 400, '请先完成三轮任务');
       const answers = validateAnswers(questionnaire.questions, input.answers);
-      if (session.questionnaire) return JSON.stringify(session.questionnaire.answers) === JSON.stringify(answers) ? send(res, 200, { ok: true, alreadySaved: true }) : fail(res, 409, '问卷已提交，不能重复修改');
+      if (session.questionnaire) {
+        if (JSON.stringify(session.questionnaire.answers) !== JSON.stringify(answers)) return fail(res, 409, '问卷已提交，不能重复修改');
+        writeResultFiles(session);
+        return send(res, 200, { ok: true, alreadySaved: true });
+      }
       session.questionnaire = { version: questionnaire.version, startedAt: String(input.startedAt || ''), submittedAt: new Date().toISOString(), answers };
       session.finishedAt = session.questionnaire.submittedAt;
       session.status = 'completed';
       save(session);
+      writeResultFiles(session);
       return send(res, 200, { ok: true });
     }
     if (url.pathname === '/api/exit' && req.method === 'POST') {
@@ -208,7 +236,7 @@ const server = http.createServer(async (req, res) => {
       const input = await bodyJson(req), session = sessions.get(input.sessionId);
       if (!session || !Number.isInteger(input.round) || input.round < 0 || input.round > 2) return fail(res, 400, '会话或轮次无效');
       session.rounds[input.round].manual = { F: [0,1].includes(input.F) ? input.F : '', R: [0,1].includes(input.R) ? input.R : '', M: [0,1].includes(input.M) ? input.M : '', valid: ['是','否'].includes(input.valid) ? input.valid : '', note: String(input.note || '').slice(0,1000) };
-      save(session); return send(res, 200, { ok: true });
+      save(session); writeResultFiles(session); return send(res, 200, { ok: true });
     }
     if (url.pathname === '/api/admin/sessions' && req.method === 'GET') {
       if (!adminAllowed(req)) return fail(res, 403, '仅本机主持人可查看');
@@ -221,9 +249,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/questionnaire.csv' && req.method === 'GET') {
       if (!adminAllowed(req)) return fail(res, 403, '仅本机可导出');
-      const columns = ['participant','sessionId','status','startedAt','submittedAt','questionnaireVersion','q1','q2','q3','q3Other','q4','q4Other','q5','q5Other','q6'];
-      const rows = allSessions().filter(s => !s.participant.startsWith('TEST')).map(s => ({ participant:s.participant,sessionId:s.id,status:s.status,startedAt:s.questionnaire?.startedAt||'',submittedAt:s.questionnaire?.submittedAt||'',questionnaireVersion:s.questionnaire?.version||'',...s.questionnaire?.answers,q5:s.questionnaire?.answers?.q5?.join(' | ')||'' }));
-      return exportCsv(res, 'study-questionnaire.csv', columns, rows);
+      const rows = allSessions().filter(s => !s.participant.startsWith('TEST')).map(questionnaireRow);
+      return exportCsv(res, 'study-questionnaire.csv', QUESTIONNAIRE_COLUMNS, rows);
     }
     if (url.pathname === '/api/export.json' && req.method === 'GET') {
       if (!adminAllowed(req)) return fail(res, 403, '仅可使用启动窗口的本机管理链接导出');

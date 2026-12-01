@@ -6,6 +6,7 @@
 .share-url*
 *.log
 study/data/
+results/
 任务卡_主持与问卷.pdf
 
 # Downloaded binaries and local environments

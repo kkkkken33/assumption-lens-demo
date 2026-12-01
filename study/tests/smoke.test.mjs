@@ -43,10 +43,11 @@ test('local browser sessions persist events and questionnaire on host disk', asy
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'assumption-study-test-'));
+  const resultsDir = path.join(dataDir, 'results');
   const accessCode = 'test-access-code';
   const adminCode = 'test-admin-code';
   const errors = { value: '' };
-  const serverOptions = { cwd: studyDir, env: { ...process.env, STUDY_HOST: '127.0.0.1', STUDY_PORT: String(port), STUDY_ACCESS_CODE: accessCode, STUDY_ADMIN_CODE: adminCode, STUDY_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe'] };
+  const serverOptions = { cwd: studyDir, env: { ...process.env, STUDY_HOST: '127.0.0.1', STUDY_PORT: String(port), STUDY_ACCESS_CODE: accessCode, STUDY_ADMIN_CODE: adminCode, STUDY_DATA_DIR: dataDir, STUDY_RESULTS_DIR: resultsDir }, stdio: ['ignore', 'pipe', 'pipe'] };
   let child = spawn(process.execPath, ['server.js'], serverOptions);
   child.stdout.on('data', chunk => { errors.value += chunk.toString(); });
   child.stderr.on('data', chunk => { errors.value += chunk.toString(); });
@@ -79,8 +80,14 @@ test('local browser sessions persist events and questionnaire on host disk', asy
     assert.equal(localRecord.events.length, 2);
     assert.deepEqual(localRecord.questionnaire.answers.q5, ['整体步骤']);
     assert.equal(localRecord.status, 'completed');
+    const resultFolder = path.join(resultsDir, 'formal', `P01-${session.sessionId}`);
+    assert.deepEqual(fs.readdirSync(resultFolder).sort(), ['events.json', 'metrics.csv', 'questionnaire.csv']);
+    assert.match(fs.readFileSync(path.join(resultFolder, 'metrics.csv'), 'utf8'), /firstErrorTargetEditMs/);
+    assert.match(fs.readFileSync(path.join(resultFolder, 'questionnaire.csv'), 'utf8'), /整体步骤/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(resultFolder, 'events.json'), 'utf8')).token, undefined);
     assert.equal((await request('questionnaire', { ...identity, answers: { q1: '0 天（跳至第 5 题）', q5: ['整体步骤'] } })).response.status, 200);
     assert.equal((await request('admin/score', { sessionId: session.sessionId, round: 0, F: 1, R: 1, M: 0, valid: '是' }, true)).response.status, 200);
+    assert.match(fs.readFileSync(path.join(resultFolder, 'metrics.csv'), 'utf8'), /,1,1,0,/);
     assert.equal((await request('export.csv')).response.status, 403);
     const exportCsv = await request('export.csv', undefined, true);
     assert.equal(exportCsv.response.status, 200);

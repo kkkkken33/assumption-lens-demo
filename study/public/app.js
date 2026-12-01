@@ -80,6 +80,24 @@ function markEditStart(stepId) {
   log('step_edit_start', stepId);
 }
 function assignmentText(assignment) { return assignment.map(({ mode, taskId }, index) => `${index + 1} · ${mode} ${modeNames[mode]} / 任务 ${taskId}`).join('　→　'); }
+function populateComparisonChoices() {
+  const ordinal = ['第一个任务', '第二个任务', '第三个任务'];
+  const label = mode => {
+    const index = state.assignment.findIndex(item => item.mode === mode);
+    const taskId = state.assignment[index]?.taskId;
+    const title = state.materials.tasks.find(item => item.id === taskId)?.title || '';
+    return `${mode} ${modeNames[mode]}｜${ordinal[index]}（任务 ${taskId}：${title}）`;
+  };
+  $('comparisonAssignment').textContent = state.assignment.map(({ mode }) => label(mode)).join('　／　');
+  for (const select of [$('detectionRank'), $('impactRank')]) {
+    const previous = select.value;
+    select.replaceChildren(new Option('请选择完整排序', ''));
+    for (const order of ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA']) select.append(new Option(order.split('').map(label).join(' ＞ '), order));
+    select.append(new Option('无法判断', '?'));
+    select.value = previous;
+  }
+  for (const option of $('preference').options) if (modeNames[option.value]) option.textContent = label(option.value);
+}
 
 async function init() {
   if (!adminCode) document.querySelector('.exports').classList.add('hidden');
@@ -108,11 +126,6 @@ async function init() {
   $('exportSurvey').addEventListener('click', () => download('questionnaire.csv', 'study-questionnaire.csv'));
   $('exportJson').addEventListener('click', () => download('export.json', 'study-events.json'));
   if (adminCode) { $('scoreSession').addEventListener('change', renderHostScore); $('saveHostScore').addEventListener('click', saveHostScore); $('refreshHostSessions').addEventListener('click', loadHostSessions); loadHostSessions(); }
-  for (const select of [$('detectionRank'), $('impactRank')]) {
-    select.append(new Option('请选择完整排序', ''));
-    for (const order of ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA']) select.append(new Option(order.split('').map(letter => `${letter} ${modeNames[letter]}`).join(' ＞ '), order));
-    select.append(new Option('无法判断', '?'));
-  }
   document.addEventListener('pointerup', event => {
     if (!state.wire) return;
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.port');
@@ -161,6 +174,7 @@ async function prepare() {
     $('start').disabled = true;
     const result = await post('start', { participant, consent: $('consent').checked });
     Object.assign(state, { sessionId: result.sessionId, token: result.token, participant, assignment: result.assignment, materials: result.materials, questionnaire: result.questionnaire });
+    populateComparisonChoices();
     localStorage.setItem('studyResume', JSON.stringify({ sessionId: result.sessionId, token: result.token }));
     $('readyTitle').textContent = `${participant} · 三轮实验`;
     $('readySequence').replaceChildren(...result.assignment.map(({ mode, taskId }, i) => {
@@ -420,6 +434,8 @@ async function finish() {
 }
 function restoreSession(saved) {
   Object.assign(state, { sessionId: saved.sessionId, participant: saved.participant, assignment: saved.assignment, materials: saved.materials, questionnaire: saved.questionnaire });
+  populateComparisonChoices();
+  if (saved.comparison) { $('detectionRank').value = saved.comparison.detectionRank || ''; $('impactRank').value = saved.comparison.impactRank || ''; $('preference').value = saved.comparison.preference || ''; $('interview').value = saved.comparison.interview || ''; }
   if (saved.status === 'completed' || saved.status === 'withdrawn') {
     $('doneSummary').textContent = saved.status === 'completed' ? '此实验已完成并保存。' : '此实验已退出。'; show('done'); return;
   }

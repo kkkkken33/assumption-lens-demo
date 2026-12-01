@@ -2,6 +2,8 @@
 
 主机实时保存 `study/data/formal/<sessionId>.json`；自测保存到 `study/data/test/`。旧版数据仍可从 `study/data/` 根目录读取。每个 JSON 是一场会话的完整记录，含匿名 `participant`、唯一 `id`（Session ID）、`assignment`（三轮的 `mode` 与 `taskId`）、`demoVersion`、`materials.version`、UTC ISO 8601 时间、`status`、`events`、`rounds`、`comparison` 和 `questionnaire`。本地文件中的 `token` 用于恢复与提交鉴权，导出的 JSON 会去除它。
 
+问卷提交成功后，系统额外在项目相对目录 `./results/formal/<participant>-<sessionId>/` 写入 `metrics.csv`、`questionnaire.csv`、`events.json`；自测使用 `./results/test/`。这是每场会话独立的可分析副本，原始会话文件仍在 `study/data/`。场后主持人判分会重新生成该场 `metrics.csv` 和 `events.json`。
+
 ## 时间与事件
 
 - `startedAt` / `finishedAt`：会话开始与最终完成或退出的主机 UTC 时间。未完成会话的 `finishedAt` 为空。
